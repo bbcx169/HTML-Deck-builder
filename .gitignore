@@ -11,8 +11,10 @@ pnpm-debug.log*
 .tmp/
 tmp/
 
-# Ignore compiled html in examples, keeping it clean
+# Ignore compiled outputs in examples, keeping it clean
 example/index.html
+example/index-*.html
+example/*.pptx
 
 # Ignore system-generated metadata files
 *.metadata.json

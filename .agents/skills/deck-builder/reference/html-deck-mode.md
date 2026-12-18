@@ -20,8 +20,56 @@ This repository compiles structured Markdown lectures into HTML Slide Decks. The
 ## Automatic Slide Treatment Planning
 
 When the user provides presentation material, the compiler plans the slides:
-- **Slide Division**: A new slide is automatically created for each chapter/section (`#`), sub-title (`##`), and content card (`###`).
-- **Layout Selection**: Standard markdown lists are rendered as bullets. Tables are rendered as comparison matrices. Terminal code blocks are formatted as mock terminal boxes. Videos are rendered as video player frames.
+- **Slide Division**: A new slide is automatically created for each chapter/section (`#`), sub-title (`##`), content card (`###`), and standalone custom HTML slide (`[custom-slide]`).
+- **One Key Takeaway Per Slide**: Every content slide should focus on one clear takeaway (a concise title plus a single supporting sentence or focused visual), avoiding dense walls of bullet text.
+- **Dual Slide Archetype Principle**:
+  1. **Infographic / Data Slides** (numbers, schedules, comparisons, SOPs): Prefer interactive `[chart]`, upgraded `[flow]` (with optional `[Branch]` filters and `| detail` descriptions), sortable Markdown tables, or embedded `[custom-slide]` infographics (e.g., interactive Gantt charts).
+  2. **Explanatory / Impact Slides** (concepts, announcements, key outcomes): Distill copy into one key figure (`[metric]`), clickable focus cards (`[cards]`), an interactive classroom check (`[quiz]`), or a clean image+text split (`[image-text]`).
+- **Hybrid Custom-Slide Workflow**:
+  - Maintain ~80% of standard course/briefing slides in Markdown (`content.md`) for fast editing and strict visual consistency.
+  - For the remaining ~20% high-impact bespoke slides (e.g., interactive Gantt chart, product reveal, custom dashboard), generate a single self-contained HTML file (1920×1080) and embed it via `[custom-slide src="slides/your-slide.html" title="..."]`. The compiler isolates CSS/JS inside an offline `srcdoc` iframe and bridges keyboard navigation automatically.
+- **Stage Scaling & Interactive Safety**:
+  - Desktop playback renders inside a fixed `1920×1080` (16:9) stage scaled proportionally to the viewport with no scrollbars; screens `<= 900px` switch to a responsive mobile layout.
+  - All interactive widgets carry `data-interactive` so clicking charts, filters, accordions, or quizzes never accidentally advances slides.
+  - Avoid heavy WebGL by default in standard decks; if a custom slide uses WebGL/canvas effects, always include static fallback rendering, pause animation when inactive, and respect reduced motion (`M` key or `prefers-reduced-motion`).
+
+### Interactive Shortcode Reference
+
+- **Dynamic Key Metric**:
+  ```markdown
+  [metric value="12860" target="10000" unit="台" delta="+28.6%" label="上市首月銷量" sub="營收破 3,200 萬"]
+  ```
+- **Interactive Flow (optional `[Branch]` and `| detail`)**:
+  ```markdown
+  [flow]
+  1. [一般流程] 提出申請 — 填寫表單 | 附上報價單與預算編號
+  2. [緊急流程] 口頭核准 — 主管先行同意 | 三個工作天內補齊書面文件
+  [/flow]
+  ```
+- **Interactive Bar Chart (with target line + chart/table toggle)**:
+  ```markdown
+  [chart type="bar" title="各區 Q4 達成率" unit="%" target="100"]
+  - 北區 | 112.4 | 營收 4,200 萬，年增 +18.2%
+  - 南區 | 81.6 | 競品降價影響
+  [/chart]
+  ```
+- **Classroom Quiz**:
+  ```markdown
+  [quiz question="問題文字" answer="2" explain="點擊揭曉後的解析說明"]
+  - 選項一
+  - 選項二
+  [/quiz]
+  ```
+- **Expandable Focus Cards**:
+  ```markdown
+  [cards]
+  - 卡片標題 | 簡短摘要 | 點擊展開的詳細說明
+  [/cards]
+  ```
+- **Custom Native HTML Slide**:
+  ```markdown
+  [custom-slide src="slides/demo-gantt.html" title="互動甘特圖"]
+  ```
 
 ### Generated Background Image Rules
 

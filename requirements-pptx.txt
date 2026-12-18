@@ -1,0 +1,3 @@
+# Optional dependency for Phase B (.pptx master extraction, editable export, batch patching)
+# Core HTML Deck compiler (build.mjs / dev.mjs) remains 100% zero-dependency Node.js.
+python-pptx>=1.0.0

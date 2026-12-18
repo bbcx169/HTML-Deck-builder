@@ -8,6 +8,11 @@
     "build:example": "node .agents/skills/deck-builder/scripts/build.mjs example",
     "dev": "node .agents/skills/deck-builder/scripts/dev.mjs",
     "dev:example": "node .agents/skills/deck-builder/scripts/dev.mjs example",
+    "studio": "node .agents/skills/deck-builder/scripts/studio.mjs",
+    "pptx:extract": "python .agents/skills/deck-builder/scripts/extract-pptx-theme.py",
+    "pptx:export": "python .agents/skills/deck-builder/scripts/export-pptx.py",
+    "pptx:export:example": "python .agents/skills/deck-builder/scripts/export-pptx.py example",
+    "pptx:patch": "python .agents/skills/deck-builder/scripts/patch-pptx.py",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {

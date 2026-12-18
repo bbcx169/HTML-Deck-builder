@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTML Deck Builder Studio — 互動簡報與 PPTX 雙軌工作台</title>
+<style>
+:root{
+  --bg:#f6f7f9;
+  --surface:#ffffff;
+  --surface-alt:#f1f3f5;
+  --ink:#111318;
+  --muted:#5b6472;
+  --border:#e2e5ea;
+  --accent:#e10600;
+  --accent-soft:rgba(225,6,0,.09);
+  --good:#15803d;
+  --good-soft:rgba(21,128,61,.1);
+  --warn:#b45309;
+  --warn-soft:rgba(180,83,9,.1);
+  --radius:12px;
+  --shadow:0 6px 24px rgba(17,19,24,.06);
+  --font:"Inter","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:"Fira Code",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.55}
+button,input,select,textarea{font-family:inherit}
+
+/* Top Bar */
+.topbar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.topbar-inner{max-width:1280px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-dot{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.brand h1{margin:0;font-size:18px;font-weight:900;letter-spacing:-.01em}
+.brand span{font-size:12px;color:var(--muted);font-family:var(--mono);background:var(--surface-alt);padding:3px 8px;border-radius:6px;border:1px solid var(--border)}
+.topbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--border);background:var(--surface)}
+.pill.ok{color:var(--good);border-color:rgba(21,128,61,.3);background:var(--good-soft)}
+.pill.warn{color:var(--warn);border-color:rgba(180,83,9,.3);background:var(--warn-soft)}
+.pill.active-course{color:var(--accent);border-color:rgba(225,6,0,.3);background:var(--accent-soft);font-family:var(--mono)}
+
+/* Stepper */
+.stepper-wrap{max-width:1280px;margin:20px auto 0;padding:0 24px}
+.stepper{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.step-btn{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);cursor:pointer;text-align:left;transition:all .18s ease}
+.step-btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.step-btn.active{border-color:var(--accent);background:var(--accent-soft);box-shadow:var(--shadow)}
+.step-num{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:900;background:var(--surface-alt);color:var(--muted);flex:0 0 28px}
+.step-btn.active .step-num{background:var(--accent);color:#fff}
+.step-label{font-size:14px;font-weight:800;color:var(--ink);line-height:1.25}
+.step-sub{font-size:12px;color:var(--muted);margin-top:2px}
+
+/* Main Content */
+.main{max-width:1280px;margin:20px auto 48px;padding:0 24px}
+.panel{display:none}
+.panel.active{display:block;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);margin-bottom:18px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.card-title{margin:0;font-size:18px;font-weight:900}
+.card-desc{margin:4px 0 0;font-size:14px;color:var(--muted)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:6px}
+.field .hint{font-size:12px;color:var(--muted);margin-top:4px}
+input[type="text"],input[type="number"],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px;transition:border-color .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+textarea.code{font-family:var(--mono);font-size:13px;line-height:1.6;resize:vertical}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:14px;font-weight:800;cursor:pointer;text-decoration:none;transition:all .16s ease}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.dark{background:#111318;border-color:#111318;color:#fff}
+.btn.dark:hover{background:#272b36}
+.btn.sm{padding:6px 12px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Course cards */
+.course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.course-card{padding:16px;border-radius:10px;border:2px solid var(--border);background:var(--surface);cursor:pointer;transition:all .16s ease}
+.course-card:hover{border-color:var(--accent)}
+.course-card.selected{border-color:var(--accent);background:var(--accent-soft)}
+.course-name{font-size:16px;font-weight:900;font-family:var(--mono);margin-bottom:8px}
+.course-badges{display:flex;flex-wrap:wrap;gap:6px}
+.mini-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface-alt);color:var(--muted);border:1px solid var(--border)}
+.mini-badge.ok{color:var(--good);border-color:rgba(21,128,61,.3);background:var(--good-soft)}
+
+/* Theme swatches */
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:10px}
+.theme-item{padding:12px;border-radius:10px;border:2px solid var(--border);background:var(--surface);cursor:pointer;text-align:left;transition:all .15s}
+.theme-item:hover{border-color:var(--accent)}
+.theme-item.selected{border-color:var(--accent);background:var(--accent-soft)}
+.swatch-row{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.swatch{width:18px;height:18px;border-radius:50%;border:1px solid rgba(0,0,0,.15)}
+.theme-title{font-size:13px;font-weight:800;color:var(--ink)}
+.theme-desc{font-size:11px;color:var(--muted);margin-top:2px}
+
+/* Snippet toolbar */
+.snippet-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.snippet-btn{padding:6px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;transition:all .15s}
+.snippet-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+
+/* Preview box */
+.preview-shell{position:relative;width:100%;aspect-ratio:16/9;background:#0f1117;border-radius:12px;overflow:hidden;border:1px solid var(--border)}
+.preview-shell iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+.preview-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9aa7ba;font-size:15px;gap:10px;padding:24px;text-align:center}
+
+/* Terminal log */
+.log-box{background:#12141b;color:#d6deeb;font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:14px 16px;border-radius:10px;white-space:pre-wrap;max-height:240px;overflow:auto;margin-top:14px}
+
+/* Highlight rule rows */
+.hl-row{display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:center;margin-bottom:8px}
+.color-pick{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:4px 8px;background:var(--surface)}
+.color-pick input[type="color"]{width:28px;height:28px;border:0;background:none;padding:0;cursor:pointer}
+.color-pick span{font-family:var(--mono);font-size:12px;font-weight:700}
+
+/* Upload zone */
+.dropzone{border:2px dashed var(--border);border-radius:10px;padding:18px;text-align:center;background:var(--surface-alt);transition:border-color .15s}
+.dropzone:hover{border-color:var(--accent)}
+
+/* Footer nav */
+.step-nav{display:flex;align-items:center;justify-content:space-between;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+
+/* Modal & Toast */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+.modal-bg.open{display:flex}
+.modal{width:min(760px,100%);max-height:88vh;overflow:auto;background:var(--surface);border-radius:14px;padding:24px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+.toast{position:fixed;right:24px;bottom:24px;background:#111318;color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:700;opacity:0;transform:translateY(12px);pointer-events:none;transition:all .2s ease;z-index:120;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+.toast.show{opacity:1;transform:translateY(0)}
+
+details summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--ink)}
+.check-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;margin-bottom:10px;cursor:pointer}
+.check-row input{width:16px;height:16px;accent-color:var(--accent)}
+
+@media(max-width:960px){
+  .stepper{grid-template-columns:1fr 1fr}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <h1>HTML Deck Builder Studio</h1>
+      <span>HTML ⇄ PPTX 雙軌工作台</span>
+    </div>
+    <div class="topbar-right">
+      <span id="active-course-pill" class="pill active-course">專案：載入中...</span>
+      <span id="pptx-status-pill" class="pill">偵測 PPTX 引擎...</span>
+      <button type="button" class="btn sm dark" onclick="saveCurrentCourse()">💾 儲存設定與講稿</button>
+    </div>
+  </div>
+</header>
+
+<div class="stepper-wrap">
+  <nav class="stepper" aria-label="簡報製作流程">
+    <button type="button" class="step-btn active" data-step="1" onclick="goStep(1)">
+      <span class="step-num">1</span>
+      <div><div class="step-label">專案管理</div><div class="step-sub">選擇或新建課程</div></div>
+    </button>
+    <button type="button" class="step-btn" data-step="2" onclick="goStep(2)">
+      <span class="step-num">2</span>
+      <div><div class="step-label">風格與母版</div><div class="step-sub">主題 / 字級 / 頁尾 / 母版</div></div>
+    </button>
+    <button type="button" class="step-btn" data-step="3" onclick="goStep(3)">
+      <span class="step-num">3</span>
+      <div><div class="step-label">講稿與元件</div><div class="step-sub">Markdown + 互動短代碼</div></div>
+    </button>
+    <button type="button" class="step-btn" data-step="4" onclick="goStep(4)">
+      <span class="step-num">4</span>
+      <div><div class="step-label">產出與預覽</div><div class="step-sub">HTML 簡報 / 可編輯 PPTX</div></div>
+    </button>
+    <button type="button" class="step-btn" data-step="5" onclick="goStep(5)">
+      <span class="step-num">5</span>
+      <div><div class="step-label">批次修改 PPTX</div><div class="step-sub">字級 / 頁尾 / 圖表色 / 檢核</div></div>
+    </button>
+  </nav>
+</div>
+
+<main class="main">
+
+  <!-- STEP 1: Course Selection & Creation -->
+  <section id="step-1" class="panel active">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 1：選擇現有簡報專案</h2>
+          <p class="card-desc">點選下方資料夾載入它的設定與 Markdown 講稿，或建立一個全新簡報資料夾。</p>
+        </div>
+        <button type="button" class="btn sm" onclick="refreshCourses()">↻ 重新整理</button>
+      </div>
+      <div id="course-grid" class="course-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">＋ 建立新簡報專案</h2>
+          <p class="card-desc">自動從根目錄複製 <code>config/global.yaml</code> 與共用素材，並建立範例講稿與 <code>slides/</code> 資料夾。</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="new-course-name">專案資料夾名稱（英數字 / 連字號）</label>
+          <input id="new-course-name" type="text" placeholder="例如：esg-2025-briefing">
+        </div>
+        <div class="field">
+          <label for="new-course-title">簡報標題</label>
+          <input id="new-course-title" type="text" placeholder="例如：2025 永續報告精華版">
+        </div>
+      </div>
+      <button type="button" class="btn primary" onclick="handleCreateCourse()">建立並開啟專案</button>
+    </div>
+
+    <div class="step-nav">
+      <span></span>
+      <button type="button" class="btn primary" onclick="goStep(2)">下一步：設定風格與公司母版 →</button>
+    </div>
+  </section>
+
+  <!-- STEP 2: Theme, Master PPTX, Typography & Footer -->
+  <section id="step-2" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 2A：選擇視覺主題（10 套內建 ＋ 企業母版）</h2>
+          <p class="card-desc">點擊即切換 <code>page.theme</code>，HTML 互動簡報與匯出 PPTX 將同步套用色票。</p>
+        </div>
+      </div>
+      <div id="theme-grid" class="theme-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 2B：上傳公司 `.pptx` 母版（選配）</h2>
+          <p class="card-desc">自動解析 <code>theme1.xml</code> 色票、中英文字型、版面配置與素材，產出 <code>custom-theme.css</code> 與 <code>config/master.pptx</code>。</p>
+        </div>
+        <span id="master-status-badge" class="pill">尚未匯入公司母版</span>
+      </div>
+      <div class="dropzone">
+        <input id="master-file-input" type="file" accept=".pptx" style="max-width:360px">
+        <div style="margin-top:12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn dark" onclick="handleExtractMaster()">🎯 拆解並套用公司母版</button>
+        </div>
+      </div>
+      <div id="master-extract-log" class="log-box" style="display:none"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 2C：簡報標題、批次字級與內容頁頁尾</h2>
+          <p class="card-desc">直接對應 <code>config.yaml</code>，改完重編即可套用到所有頁面。</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="cfg-title">頁面標題（page.title）</label>
+          <input id="cfg-title" type="text" oninput="syncFormToConfigYaml()">
+        </div>
+        <div class="field">
+          <label for="cfg-badge">封面徽章（page.badge）</label>
+          <input id="cfg-badge" type="text" oninput="syncFormToConfigYaml()">
+        </div>
+        <div class="field">
+          <label for="cfg-hero">封面主標題（page.hero_title，可用 &lt;br&gt; 換行）</label>
+          <input id="cfg-hero" type="text" oninput="syncFormToConfigYaml()">
+        </div>
+        <div class="field">
+          <label for="cfg-body-scale">中文內文字級批次調整（page.body_font_scale）</label>
+          <select id="cfg-body-scale" onchange="syncFormToConfigYaml()">
+            <option value="0">預設大小（0 · 100%）</option>
+            <option value="-1">內文下調一級（-1 · 90%，保留標題層級）</option>
+            <option value="-2">內文下調兩級（-2 · 82%）</option>
+            <option value="+1">內文放大一級（+1 · 108%）</option>
+            <option value="+2">內文放大兩級（+2 · 116%）</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="cfg-subtitle">封面副標題（page.subtitle）</label>
+        <input id="cfg-subtitle" type="text" oninput="syncFormToConfigYaml()">
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="cfg-slide-footer">內容頁統一頁尾（footer.slide_text，自動避開頁碼與底部線）</label>
+          <input id="cfg-slide-footer" type="text" placeholder="例如：2025 永續報告精華版｜公開資訊" oninput="syncFormToConfigYaml()">
+        </div>
+        <div class="field">
+          <label for="cfg-opening">開場引言（quotes.opening.text）</label>
+          <input id="cfg-opening" type="text" oninput="syncFormToConfigYaml()">
+        </div>
+      </div>
+
+      <details style="margin-top:12px">
+        <summary>進階：直接檢視 / 編輯完整 config.yaml 與 global.yaml（講師資訊）</summary>
+        <div class="grid-2" style="margin-top:14px">
+          <div class="field">
+            <label for="raw-config-yaml">config.yaml（課程覆蓋）</label>
+            <textarea id="raw-config-yaml" class="code" rows="12" oninput="parseConfigYamlToForm()"></textarea>
+          </div>
+          <div class="field">
+            <label for="raw-global-yaml">config/global.yaml（講師、社群與共用頁尾）</label>
+            <textarea id="raw-global-yaml" class="code" rows="12"></textarea>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="step-nav">
+      <button type="button" class="btn" onclick="goStep(1)">← 上一步：專案管理</button>
+      <button type="button" class="btn primary" onclick="saveAndNext(3)">儲存並前往步驟 3：撰寫講稿 →</button>
+    </div>
+  </section>
+
+  <!-- STEP 3: Markdown Content & Interactive Shortcodes -->
+  <section id="step-3" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 3：編輯 Markdown 講稿與插入互動元件</h2>
+          <p class="card-desc">遵守「一頁一重點」：數據頁用柱狀圖／長條圖／大數字，觀念頁用展開卡片／流程圖／隨堂測驗。</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn sm" onclick="copyNotebookLmPrompt()">📋 複製 NotebookLM 大綱提示詞</button>
+          <button type="button" class="btn sm dark" onclick="openCustomSlideModal()">🔌 新增自訂互動 HTML 頁</button>
+        </div>
+      </div>
+
+      <div class="snippet-bar">
+        <button type="button" class="snippet-btn" onclick="insertSnippet('metric')">＋ 📊 動態大數字</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('column')">＋ 🟧 柱狀圖（2025 品牌橙）</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('bar')">＋ 📈 互動長條圖</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('flow')">＋ 🚀 路徑流程圖</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('cards')">＋ 🧭 點擊展開卡片</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('quiz')">＋ ❓ 隨堂測驗</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('table')">＋ 📋 比較表格</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('source')">＋ 📌 來源註腳</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('prompt')">＋ 💻 提示塊</button>
+        <button type="button" class="snippet-btn" onclick="insertSnippet('summary')">＋ ✨ 三欄總結</button>
+      </div>
+
+      <textarea id="content-md" class="code" rows="22" placeholder="在此撰寫 content.md..."></textarea>
+
+      <div id="custom-slides-list" style="margin-top:12px;font-size:13px;color:var(--muted)"></div>
+    </div>
+
+    <div class="step-nav">
+      <button type="button" class="btn" onclick="goStep(2)">← 上一步：風格與母版</button>
+      <button type="button" class="btn primary" onclick="saveAndNext(4)">儲存並前往步驟 4：產出簡報 →</button>
+    </div>
+  </section>
+
+  <!-- STEP 4: Build HTML or Export Editable PPTX + Live Preview -->
+  <section id="step-4" class="panel">
+    <div class="grid-2">
+      <!-- Build HTML Card -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">🌐 產出互動 HTML 簡報</h2>
+            <p class="card-desc">1920×1080 等比縮放、零依賴單檔離線可開、支援所有互動元件。</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="build-html-out">輸出檔名（可另存新版不覆蓋）</label>
+          <input id="build-html-out" type="text" value="index.html">
+        </div>
+        <label class="check-row"><input id="build-html-check" type="checkbox" checked> 執行編譯前檢核（檢查頁尾長度與本地資源）</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+          <button type="button" class="btn primary" onclick="handleBuildHtml()">⚡ 儲存並產出 HTML</button>
+          <a id="open-html-tab" class="btn" href="#" target="_blank" rel="noopener" style="display:none">↗ 新分頁播放</a>
+          <a id="download-html-link" class="btn" href="#" style="display:none">⬇ 下載 HTML</a>
+        </div>
+        <div id="build-html-log" class="log-box" style="display:none"></div>
+      </div>
+
+      <!-- Export PPTX Card -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">📊 匯出可編輯 PPTX（原生圖表）</h2>
+            <p class="card-desc">同一份講稿匯出 PowerPoint，圖表支援「編輯資料」改數字。</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="build-pptx-out">輸出 PPTX 檔名</label>
+          <input id="build-pptx-out" type="text" value="deck.pptx">
+        </div>
+        <label class="check-row"><input id="build-pptx-use-master" type="checkbox" checked> <span id="use-master-label">若有匯入公司母版（config/master.pptx），自動繼承母版</span></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+          <button id="btn-export-pptx" type="button" class="btn dark" onclick="handleExportPptx()">📊 儲存並匯出 PPTX</button>
+          <a id="download-pptx-link" class="btn" href="#" style="display:none">⬇ 下載 PPTX</a>
+          <button id="goto-patch-btn" type="button" class="btn sm" style="display:none" onclick="goStep(5)">➡️ 前往步驟 5 批次修改</button>
+        </div>
+        <div id="build-pptx-log" class="log-box" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- Live 16:9 HTML Preview -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🖥️ 16:9 即時互動預覽</h2>
+          <p class="card-desc">可直接在下方試點互動長條圖、柱狀圖、流程圖、隨堂測驗與甘特圖，並用鍵盤 <code>←</code> / <code>→</code> 翻頁。</p>
+        </div>
+        <button type="button" class="btn sm" onclick="reloadPreviewFrame()">↻ 重新載入預覽</button>
+      </div>
+      <div class="preview-shell">
+        <div id="preview-empty" class="preview-empty">
+          <div>尚未載入預覽畫面</div>
+          <div style="font-size:13px">請點擊上方「⚡ 儲存並產出 HTML」立即生成並預覽簡報。</div>
+        </div>
+        <iframe id="preview-iframe" title="HTML Deck Live Preview" style="display:none"></iframe>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📁 目前專案已產出檔案</h2>
+        </div>
+      </div>
+      <div id="outputs-list" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+    </div>
+
+    <div class="step-nav">
+      <button type="button" class="btn" onclick="goStep(3)">← 上一步：撰寫講稿</button>
+      <button type="button" class="btn primary" onclick="goStep(5)">下一步：批次修改 PPTX →</button>
+    </div>
+  </section>
+
+  <!-- STEP 5: Batch Patch Existing PPTX -->
+  <section id="step-5" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">步驟 5：批次更新既有 PPTX 並另存新版</h2>
+          <p class="card-desc">不破壞原有母版與原生可編輯圖表：批次調降中文內文字級、套用安全頁尾並保留頁碼、指定資料點改品牌色，並執行防遮擋檢核。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="patch-source-select">來源 PPTX（從專案挑選）</label>
+          <select id="patch-source-select"></select>
+          <div class="hint">若要直接修改電腦中其他 `.pptx`，請使用右側上傳欄位（優先採用上傳檔）。</div>
+        </div>
+        <div class="field">
+          <label for="patch-upload-input">或直接上傳外部 `.pptx` 檔案</label>
+          <input id="patch-upload-input" type="file" accept=".pptx">
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label for="patch-body-step">中文內文字級調整</label>
+          <select id="patch-body-step">
+            <option value="-1" selected>下調一級（-1，保留標題層級）</option>
+            <option value="-2">下調兩級（-2）</option>
+            <option value="0">維持原字級（0）</option>
+            <option value="1">上調一級（+1）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="patch-footer">適用頁面統一頁尾文字</label>
+          <input id="patch-footer" type="text" value="2025 永續報告精華版｜公開資訊">
+        </div>
+        <div class="field">
+          <label for="patch-out-name">另存新版檔名（不覆蓋原檔）</label>
+          <input id="patch-out-name" type="text" value="deck-v2.pptx">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>原生柱狀圖／長條圖 指定資料系列或資料點品牌改色</label>
+        <div id="hl-rows"></div>
+        <button type="button" class="btn sm" onclick="addHighlightRow('', '#F38200')">＋ 新增一組改色規則</button>
+      </div>
+
+      <div style="display:flex;gap:20px;flex-wrap:wrap;margin:14px 0">
+        <label class="check-row"><input id="patch-keep-pn" type="checkbox" checked> 保留原頁碼並自動避開</label>
+        <label class="check-row"><input id="patch-skip-last" type="checkbox" checked> 略過封底頁頁尾</label>
+        <label class="check-row"><input id="patch-check-overlap" type="checkbox" checked> 執行頁尾／漸層線／頁碼防遮擋與原生圖表檢核</label>
+      </div>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px">
+        <button id="btn-run-patch" type="button" class="btn primary" onclick="handlePatchPptx()">🛠️ 執行批次更新並另存新版</button>
+        <a id="download-patched-link" class="btn dark" href="#" style="display:none">⬇ 下載新版 PPTX</a>
+      </div>
+
+      <div id="patch-log" class="log-box" style="display:none"></div>
+    </div>
+
+    <div class="step-nav">
+      <button type="button" class="btn" onclick="goStep(4)">← 上一步：產出與預覽</button>
+      <button type="button" class="btn" onclick="goStep(1)">回到步驟 1：管理專案</button>
+    </div>
+  </section>
+
+</main>
+
+<!-- Custom HTML Slide Modal -->
+<div id="custom-modal" class="modal-bg" onclick="if(event.target===this)closeCustomSlideModal()">
+  <div class="modal">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">🔌 新增自訂互動 HTML 單頁（[custom-slide]）</h2>
+        <p class="card-desc">將 AI 單頁生成的互動甘特圖、儀表板或特效網頁貼在這裡，編譯時會自動隔離樣式並保留鍵盤翻頁。</p>
+      </div>
+      <button type="button" class="btn sm" onclick="closeCustomSlideModal()">✕</button>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="cs-filename">檔案名稱（存於 slides/ 下）</label>
+        <input id="cs-filename" type="text" value="custom-gantt.html">
+      </div>
+      <div class="field">
+        <label for="cs-title">頁面標題</label>
+        <input id="cs-title" type="text" value="客製互動頁">
+      </div>
+    </div>
+    <div class="field">
+      <label for="cs-html">完整單頁 HTML 程式碼</label>
+      <textarea id="cs-html" class="code" rows="12" placeholder="<!doctype html>..."></textarea>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px">
+      <button type="button" class="btn" onclick="closeCustomSlideModal()">取消</button>
+      <button type="button" class="btn primary" onclick="handleSaveCustomSlide()">儲存並插入短代碼到講稿</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const state = {
+  courses: [],
+  themes: [],
+  pptxEnabled: false,
+  currentCourse: null,
+  currentData: null,
+  selectedTheme: 'modern-magazine',
+  lastPreviewUrl: '',
+};
+
+const NOTEBOOKLM_PROMPT = `請將這份來源報告整理成面向「一般大眾與利害關係人」的簡報逐頁大綱，總頁數控制在 15 頁以內。
+
+請用「逐頁卡片」格式輸出，每頁必須包含：
+1. 頁次與頁面標題（簡潔有力）
+2. 核心結論（一句完整句子）
+3. 建議版型：數據型標註 [柱狀圖 / 長條圖 / 比較表 / 關鍵數字]，觀念型標註 [焦點卡片 / 流程圖 / 圖文頁]
+4. 關鍵數據（遇到跨頁表格，請明確核對年份、單位、2025 年實績與未來目標）
+5. 原文可回查來源（頁碼與表／章節編號）`;
+
+const SNIPPETS = {
+  metric: `\n### 📊 關鍵成果大數字\n[metric value="12860" target="10000" unit="台" delta="+28.6%" label="上市首月銷量" sub="營收突破 3,200 萬"]\n[source text="來源：年度報告 p.10"]\n`,
+  column: `\n### 🟧 歷年減碳實績與目標（品牌橙色標示 2025）\n[chart type="column" title="歷年減碳實績與目標" unit="萬噸" target="100" highlight="2025" highlight_color="#F38200"]\n- 2023 實績 | 82.5 | 完成第一階段製程節能改造\n- 2024 實績 | 91.2 | 綠電採購占比達 22%\n- 2025 實績 | 108.6 | 超前達成年度目標 8.6%\n- 2026 目標 | 120.0 | 新增太陽能案場\n[/chart]\n[source text="來源：2025 永續報告精華版 p.42"]\n`,
+  bar: `\n### 📈 各區目標達成率\n[chart type="bar" title="各區 Q4 達成率" unit="%" target="100"]\n- 北區 | 112.4 | 營收 4,200 萬，年增 +18.2%\n- 線上 | 108.5 | 官網轉換率提升\n- 中區 | 92.9 | 據點尚缺 2 處\n- 南區 | 81.6 | 競品降價影響\n[/chart]\n`,
+  flow: `\n### 🚀 互動審核流程\n[flow]\n1. [一般流程] 提出申請 — 填寫申請表單 | 檢附報價單與預算編號。\n2. [一般流程] 單位主管核定 — 確認需求合理性 | 金額 50 萬以內直接核決。\n3. [緊急流程] 緊急採購核准 — 口頭核准先行作業 | 須於三個工作天內補齊書面文件。\n[/flow]\n`,
+  cards: `\n### 🧭 核心策略重點（點擊展開）\n[cards]\n- 策略一：能效升級 | 老舊設備汰換計畫 | 預計今年度可降低 12% 電力消耗。\n- 策略二：綠電導入 | 簽署再生能源購電協議 | 2026 年再生能源占比目標達 35%。\n- 策略三：供應鏈協作 | 建立碳排盤查輔導機制 | 優先協助前 30 大關鍵供應商完成盤查。\n[/cards]\n`,
+  quiz: `\n### ❓ 隨堂互動檢核\n[quiz question="本年度減碳實績相較原定目標的表現為何？" answer="2" explain="2025 年實際減碳達 108.6 萬噸，超越 100 萬噸目標 8.6%。"]\n- 略低於年度目標\n- 超越年度目標 8.6%\n- 尚未開始統計\n[/quiz]\n`,
+  table: `\n### 📋 方案比較矩陣\n| 評估維度 | 方案 A | 方案 B |\n| :--- | :--- | :--- |\n| 導入時程 | 4 週 | 2 週 |\n| 維護成本 | 中 | 低 |\n| 預期效益 | +15% | +28% |\n`,
+  source: `\n[source text="來源：2025 永續報告書 p.42 表 3-2"]\n`,
+  prompt: `\n\`\`\`prompt [label="執行指令"]\nnode .agents/skills/deck-builder/scripts/build.mjs example\n\`\`\`\n`,
+  summary: `\n# 總結\n\n[summary]\n- 📊 **數據透明可查** | 每頁保留原報告頁次與互動圖表\n- 🎨 **品牌風格一致** | 套用統一色票、字級與安全頁尾\n- 🚀 **雙軌快速維護** | 同步產出互動 HTML 與可編輯 PPTX\n[/summary]\n`,
+};
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function goStep(stepNum) {
+  document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === stepNum));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === `step-${stepNum}`));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.output || `HTTP ${res.status}`);
+  return data;
+}
+
+async function refreshCourses(selectName) {
+  const data = await api('/api/courses');
+  state.courses = data.courses || [];
+  state.themes = data.themes || [];
+  state.pptxEnabled = Boolean(data.pptxEnabled);
+
+  const pptxPill = document.getElementById('pptx-status-pill');
+  pptxPill.textContent = state.pptxEnabled ? '✅ PPTX 引擎就緒 (python-pptx)' : '⚠️ 僅 HTML 模式（未安裝 python-pptx）';
+  pptxPill.className = 'pill ' + (state.pptxEnabled ? 'ok' : 'warn');
+  document.getElementById('btn-export-pptx').disabled = !state.pptxEnabled;
+  document.getElementById('btn-run-patch').disabled = !state.pptxEnabled;
+
+  const target = selectName || state.currentCourse || (state.courses[0] && state.courses[0].name);
+  renderCourseGrid(target);
+  if (target) await loadCourse(target);
+}
+
+function renderCourseGrid(selectedName) {
+  const grid = document.getElementById('course-grid');
+  grid.innerHTML = '';
+  if (!state.courses.length) {
+    grid.innerHTML = '<div style="color:var(--muted)">尚未找到任何課程專案，請在下方建立新專案。</div>';
+    return;
+  }
+  state.courses.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'course-card' + (c.name === selectedName ? ' selected' : '');
+    div.innerHTML = `
+      <div class="course-name">${escHtml(c.name)}</div>
+      <div class="course-badges">
+        <span class="mini-badge ${c.hasHtml ? 'ok' : ''}">${c.hasHtml ? '✓ index.html' : '未編譯 HTML'}</span>
+        <span class="mini-badge ${c.hasPptx ? 'ok' : ''}">${c.hasPptx ? '✓ deck.pptx' : '無 PPTX'}</span>
+        ${c.hasMaster ? '<span class="mini-badge ok">✓ 公司母版</span>' : ''}
+      </div>`;
+    div.onclick = () => loadCourse(c.name);
+    grid.appendChild(div);
+  });
+}
+
+async function loadCourse(name) {
+  const data = await api(`/api/course?name=${encodeURIComponent(name)}`);
+  state.currentCourse = name;
+  state.currentData = data;
+  document.getElementById('active-course-pill').textContent = `專案：${name}`;
+  renderCourseGrid(name);
+
+  document.getElementById('raw-config-yaml').value = data.configYaml || '';
+  document.getElementById('raw-global-yaml').value = data.globalYaml || '';
+  document.getElementById('content-md').value = data.contentMd || '';
+
+  parseConfigYamlToForm();
+  renderThemeGrid();
+  renderMasterStatus();
+  renderCustomSlidesList();
+  renderOutputsAndPatchSources();
+
+  // If index.html already exists, wire live preview
+  const existingHtml = (data.outputs || []).find(o => o.name === 'index.html');
+  if (existingHtml) {
+    setPreviewUrl(`/preview/${encodeURIComponent(name)}/index.html?t=${Date.now()}`, `/api/download?course=${encodeURIComponent(name)}&file=index.html`);
+  } else {
+    document.getElementById('preview-iframe').style.display = 'none';
+    document.getElementById('preview-empty').style.display = 'flex';
+  }
+}
+
+function getYamlVal(yaml, section, key) {
+  const lines = (yaml || '').split('\n');
+  let inSec = false;
+  let secIndent = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || l.trim().startsWith('#')) continue;
+    const indent = l.search(/\S/);
+    if (indent === 0) {
+      inSec = l.trim() === `${section}:`;
+      secIndent = indent;
+      continue;
+    }
+    if (inSec && indent > secIndent) {
+      const m = l.trim().match(new RegExp(`^${key}:\\s*(.*)$`));
+      if (m) {
+        let v = m[1].trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+        return v;
+      }
+    }
+  }
+  return '';
+}
+
+function getOpeningQuote(yaml) {
+  const m = (yaml || '').match(/quotes:\s*\n\s+opening:\s*\n\s+text:\s*(.*)/);
+  if (!m) return '';
+  let v = m[1].trim();
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+  return v;
+}
+
+function setYamlVal(yaml, section, key, value, quoted = true) {
+  const formatted = quoted ? `"${String(value).replace(/"/g, '\\"')}"` : String(value);
+  const lines = (yaml || '').split('\n');
+  let secIdx = -1;
+  let secEnd = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || l.trim().startsWith('#')) continue;
+    const indent = l.search(/\S/);
+    if (indent === 0) {
+      if (secIdx !== -1) { secEnd = i; break; }
+      if (l.trim() === `${section}:`) secIdx = i;
+    }
+  }
+  if (secIdx === -1) {
+    return `${(yaml || '').trimEnd()}\n\n${section}:\n  ${key}: ${formatted}\n`;
+  }
+  for (let i = secIdx + 1; i < secEnd; i++) {
+    const m = lines[i].match(/^(\s+)([\w]+):\s*(.*)$/);
+    if (m && m[1].length === 2 && m[2] === key) {
+      lines[i] = `  ${key}: ${formatted}`;
+      return lines.join('\n');
+    }
+  }
+  lines.splice(secIdx + 1, 0, `  ${key}: ${formatted}`);
+  return lines.join('\n');
+}
+
+function setOpeningQuote(yaml, value) {
+  const formatted = `"${String(value).replace(/"/g, '\\"')}"`;
+  if (/quotes:\s*\n\s+opening:\s*\n\s+text:/.test(yaml)) {
+    return yaml.replace(/(quotes:\s*\n\s+opening:\s*\n\s+text:\s*)(.*)/, `$1${formatted}`);
+  }
+  return `${(yaml || '').trimEnd()}\n\nquotes:\n  opening:\n    text: ${formatted}\n`;
+}
+
+function parseConfigYamlToForm() {
+  const y = document.getElementById('raw-config-yaml').value;
+  state.selectedTheme = getYamlVal(y, 'page', 'theme') || 'modern-magazine';
+  document.getElementById('cfg-title').value = getYamlVal(y, 'page', 'title');
+  document.getElementById('cfg-badge').value = getYamlVal(y, 'page', 'badge');
+  document.getElementById('cfg-hero').value = getYamlVal(y, 'page', 'hero_title');
+  document.getElementById('cfg-subtitle').value = getYamlVal(y, 'page', 'subtitle');
+  document.getElementById('cfg-slide-footer').value = getYamlVal(y, 'footer', 'slide_text');
+  document.getElementById('cfg-opening').value = getOpeningQuote(y);
+  const scale = getYamlVal(y, 'page', 'body_font_scale') || '0';
+  const sel = document.getElementById('cfg-body-scale');
+  sel.value = [...sel.options].some(o => o.value === scale) ? scale : '0';
+  renderThemeGrid();
+}
+
+function syncFormToConfigYaml() {
+  let y = document.getElementById('raw-config-yaml').value;
+  y = setYamlVal(y, 'page', 'theme', state.selectedTheme, false);
+  y = setYamlVal(y, 'page', 'body_font_scale', document.getElementById('cfg-body-scale').value, false);
+  y = setYamlVal(y, 'page', 'title', document.getElementById('cfg-title').value, true);
+  y = setYamlVal(y, 'page', 'badge', document.getElementById('cfg-badge').value, true);
+  y = setYamlVal(y, 'page', 'hero_title', document.getElementById('cfg-hero').value, true);
+  y = setYamlVal(y, 'page', 'subtitle', document.getElementById('cfg-subtitle').value, true);
+  y = setYamlVal(y, 'footer', 'slide_text', document.getElementById('cfg-slide-footer').value, true);
+  const op = document.getElementById('cfg-opening').value;
+  if (op) y = setOpeningQuote(y, op);
+  document.getElementById('raw-config-yaml').value = y;
+}
+
+function renderThemeGrid() {
+  const grid = document.getElementById('theme-grid');
+  grid.innerHTML = '';
+  const allThemes = [...state.themes];
+  if (state.currentData && state.currentData.hasCustomCss) {
+    const spec = state.currentData.masterSpec;
+    const key = (spec && spec.theme_key) || 'corporate-master';
+    const colors = (spec && spec.theme && spec.theme.colors) || {};
+    allThemes.unshift({
+      id: key,
+      name: `🏢 公司母版 (${key})`,
+      bg: colors.lt1 || '#ffffff',
+      text: colors.dk1 || '#111111',
+      accent: colors.accent1 || '#F38200',
+      desc: spec ? `抽自 ${spec.source_file}` : '自訂企業母版色票',
+    });
+  }
+  allThemes.forEach(t => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-item' + (state.selectedTheme === t.id ? ' selected' : '');
+    btn.innerHTML = `
+      <div class="swatch-row">
+        <span class="swatch" style="background:${t.bg}"></span>
+        <span class="swatch" style="background:${t.text}"></span>
+        <span class="swatch" style="background:${t.accent}"></span>
+      </div>
+      <div class="theme-title">${escHtml(t.name)}</div>
+      <div class="theme-desc">${escHtml(t.desc)}</div>`;
+    btn.onclick = () => {
+      state.selectedTheme = t.id;
+      syncFormToConfigYaml();
+      renderThemeGrid();
+      toast(`已切換主題：${t.id}`);
+    };
+    grid.appendChild(btn);
+  });
+}
+
+function renderMasterStatus() {
+  const badge = document.getElementById('master-status-badge');
+  const label = document.getElementById('use-master-label');
+  if (state.currentData && state.currentData.hasMaster) {
+    const spec = state.currentData.masterSpec;
+    badge.className = 'pill ok';
+    badge.textContent = spec ? `✓ 已載入母版：${spec.source_file} (${spec.layouts.length} 版型)` : '✓ 已載入 config/master.pptx';
+    label.textContent = '自動繼承已上傳的公司母版（config/master.pptx）';
+  } else {
+    badge.className = 'pill';
+    badge.textContent = '尚未匯入公司母版（使用內建主題）';
+    label.textContent = '尚未匯入公司母版（將依所選主題建立 16:9 簡報）';
+  }
+}
+
+function renderCustomSlidesList() {
+  const el = document.getElementById('custom-slides-list');
+  const list = (state.currentData && state.currentData.customSlides) || [];
+  if (!list.length) {
+    el.textContent = '目前 slides/ 資料夾尚無自訂互動 HTML 頁。';
+    return;
+  }
+  el.innerHTML = '已存在的自訂互動頁：' + list.map(f =>
+    `<button type="button" class="snippet-btn" style="margin-left:6px" onclick="insertRawText('\\n[custom-slide src=\\"slides/${f}\\" title=\\"${f.replace('.html','')}\\"]\\n')">＋ 插入 slides/${escHtml(f)}</button>`
+  ).join('');
+}
+
+function renderOutputsAndPatchSources() {
+  const outputs = (state.currentData && state.currentData.outputs) || [];
+  const outEl = document.getElementById('outputs-list');
+  outEl.innerHTML = '';
+  if (!outputs.length) {
+    outEl.innerHTML = '<span style="color:var(--muted);font-size:14px">尚未產出任何檔案。</span>';
+  } else {
+    outputs.forEach(o => {
+      const kb = Math.max(1, Math.round(o.size / 1024));
+      const a = document.createElement('a');
+      a.className = 'btn sm';
+      a.href = `/api/download?course=${encodeURIComponent(state.currentCourse)}&file=${encodeURIComponent(o.name)}`;
+      a.textContent = `⬇ ${o.name} (${kb} KB)`;
+      outEl.appendChild(a);
+    });
+  }
+
+  const sel = document.getElementById('patch-source-select');
+  const pptxFiles = outputs.filter(o => o.ext === '.pptx');
+  sel.innerHTML = '';
+  if (!pptxFiles.length) {
+    sel.innerHTML = '<option value="">（尚無已匯出 PPTX，請從右側上傳或先執行步驟 4）</option>';
+  } else {
+    pptxFiles.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.name;
+      opt.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+async function handleCreateCourse() {
+  const name = document.getElementById('new-course-name').value.trim();
+  const title = document.getElementById('new-course-title').value.trim();
+  if (!name) return toast('請輸入專案資料夾名稱（英數字）');
+  try {
+    const res = await api('/api/courses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, title: title || name }),
+    });
+    document.getElementById('new-course-name').value = '';
+    document.getElementById('new-course-title').value = '';
+    toast(`已建立新專案：${name}`);
+    await refreshCourses(res.course.name);
+    goStep(2);
+  } catch (err) {
+    toast(`建立失敗：${err.message}`);
+  }
+}
+
+async function saveCurrentCourse(silent = false) {
+  if (!state.currentCourse) return;
+  try {
+    const res = await api('/api/course/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: state.currentCourse,
+        configYaml: document.getElementById('raw-config-yaml').value,
+        globalYaml: document.getElementById('raw-global-yaml').value,
+        contentMd: document.getElementById('content-md').value,
+      }),
+    });
+    state.currentData = res.course;
+    if (!silent) toast('已儲存設定與講稿');
+  } catch (err) {
+    toast(`儲存失敗：${err.message}`);
+    throw err;
+  }
+}
+
+async function saveAndNext(nextStep) {
+  await saveCurrentCourse(true);
+  toast('已自動儲存');
+  goStep(nextStep);
+}
+
+async function handleExtractMaster() {
+  const input = document.getElementById('master-file-input');
+  const file = input.files && input.files[0];
+  if (!file) return toast('請先選擇一個 .pptx 母版檔案');
+  const logEl = document.getElementById('master-extract-log');
+  logEl.style.display = 'block';
+  logEl.textContent = '⏳ 正在解析公司 PPTX 母版...';
+  try {
+    const buf = await file.arrayBuffer();
+    const res = await api(`/api/pptx/extract?course=${encodeURIComponent(state.currentCourse)}&themeName=corporate-master`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: buf,
+    });
+    state.currentData = res.course;
+    state.selectedTheme = res.themeName || 'corporate-master';
+    syncFormToConfigYaml();
+    await saveCurrentCourse(true);
+    renderThemeGrid();
+    renderMasterStatus();
+    logEl.textContent = res.output;
+    toast('公司母版拆解完成，已切換為 corporate-master 主題！');
+  } catch (err) {
+    logEl.textContent = `❌ 拆解失敗：${err.message}`;
+    toast('母版拆解失敗');
+  }
+}
+
+function insertRawText(snippet) {
+  const ta = document.getElementById('content-md');
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = start + snippet.length;
+  toast('已插入元件語法');
+}
+
+function insertSnippet(key) {
+  if (SNIPPETS[key]) insertRawText(SNIPPETS[key]);
+}
+
+function copyNotebookLmPrompt() {
+  navigator.clipboard.writeText(NOTEBOOKLM_PROMPT).then(() => {
+    toast('已複製 NotebookLM 逐頁大綱提示詞');
+  });
+}
+
+function openCustomSlideModal() {
+  document.getElementById('custom-modal').classList.add('open');
+}
+function closeCustomSlideModal() {
+  document.getElementById('custom-modal').classList.remove('open');
+}
+
+async function handleSaveCustomSlide() {
+  const filename = document.getElementById('cs-filename').value.trim();
+  const title = document.getElementById('cs-title').value.trim();
+  const html = document.getElementById('cs-html').value.trim();
+  if (!html) return toast('請貼入單頁 HTML 內容');
+  try {
+    const res = await api('/api/custom-slide/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ course: state.currentCourse, filename, title, html }),
+    });
+    state.currentData = res.course;
+    renderCustomSlidesList();
+    insertRawText(`\n${res.shortcode}\n`);
+    closeCustomSlideModal();
+    toast(`已儲存 slides/${filename} 並插入短代碼`);
+  } catch (err) {
+    toast(`儲存失敗：${err.message}`);
+  }
+}
+
+function setPreviewUrl(previewUrl, downloadUrl) {
+  state.lastPreviewUrl = previewUrl;
+  const iframe = document.getElementById('preview-iframe');
+  document.getElementById('preview-empty').style.display = 'none';
+  iframe.style.display = 'block';
+  iframe.src = previewUrl;
+
+  const openTab = document.getElementById('open-html-tab');
+  openTab.href = previewUrl;
+  openTab.style.display = 'inline-flex';
+
+  const dl = document.getElementById('download-html-link');
+  dl.href = downloadUrl;
+  dl.style.display = 'inline-flex';
+}
+
+function reloadPreviewFrame() {
+  if (!state.lastPreviewUrl) return toast('請先執行產出 HTML');
+  const base = state.lastPreviewUrl.split('?')[0];
+  document.getElementById('preview-iframe').src = `${base}?t=${Date.now()}`;
+}
+
+async function handleBuildHtml() {
+  const logEl = document.getElementById('build-html-log');
+  logEl.style.display = 'block';
+  logEl.textContent = '⏳ 正在儲存並編譯互動 HTML 簡報...';
+  try {
+    await saveCurrentCourse(true);
+    const outFile = document.getElementById('build-html-out').value.trim() || 'index.html';
+    const check = document.getElementById('build-html-check').checked;
+    const res = await api('/api/build/html', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ course: state.currentCourse, outFile, check }),
+    });
+    state.currentData = res.course;
+    renderOutputsAndPatchSources();
+    logEl.textContent = res.output;
+    setPreviewUrl(res.previewUrl, res.downloadUrl);
+    toast(res.hasWarnings ? 'HTML 已產出（有提醒事項，請見日誌）' : 'HTML 互動簡報產出完成！');
+  } catch (err) {
+    logEl.textContent = `❌ 編譯失敗：${err.message}`;
+    toast('HTML 編譯失敗');
+  }
+}
+
+async function handleExportPptx() {
+  const logEl = document.getElementById('build-pptx-log');
+  logEl.style.display = 'block';
+  logEl.textContent = '⏳ 正在儲存並匯出可編輯 PPTX（含原生圖表）...';
+  try {
+    await saveCurrentCourse(true);
+    const outFile = document.getElementById('build-pptx-out').value.trim() || 'deck.pptx';
+    const useMaster = document.getElementById('build-pptx-use-master').checked;
+    const res = await api('/api/build/pptx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ course: state.currentCourse, outFile, useMaster }),
+    });
+    state.currentData = res.course;
+    renderOutputsAndPatchSources();
+    logEl.textContent = res.output;
+    const dl = document.getElementById('download-pptx-link');
+    dl.href = res.downloadUrl;
+    dl.style.display = 'inline-flex';
+    document.getElementById('goto-patch-btn').style.display = 'inline-flex';
+    toast(`PPTX 匯出完成：${res.fileName}`);
+  } catch (err) {
+    logEl.textContent = `❌ 匯出失敗：${err.message}`;
+    toast('PPTX 匯出失敗');
+  }
+}
+
+function addHighlightRow(keyword = '', color = '#F38200') {
+  const wrap = document.getElementById('hl-rows');
+  const row = document.createElement('div');
+  row.className = 'hl-row';
+  row.innerHTML = `
+    <input type="text" class="hl-kw" placeholder="關鍵字（例如：2025）" value="${escHtml(keyword)}">
+    <div class="color-pick">
+      <input type="color" class="hl-col" value="${escHtml(color)}" oninput="this.nextElementSibling.textContent=this.value.toUpperCase()">
+      <span>${escHtml(color.toUpperCase())}</span>
+    </div>
+    <button type="button" class="btn sm" onclick="this.parentElement.remove()">移除</button>`;
+  wrap.appendChild(row);
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.includes(',') ? result.split(',')[1] : result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handlePatchPptx() {
+  const logEl = document.getElementById('patch-log');
+  logEl.style.display = 'block';
+  logEl.textContent = '⏳ 正在執行批次更新與防遮擋檢核...';
+  try {
+    const uploadInput = document.getElementById('patch-upload-input');
+    const file = uploadInput.files && uploadInput.files[0];
+    let uploadBase64 = '';
+    if (file) uploadBase64 = await fileToBase64(file);
+
+    const chartHighlights = [...document.querySelectorAll('#hl-rows .hl-row')]
+      .map(r => ({
+        keyword: r.querySelector('.hl-kw').value.trim(),
+        color: r.querySelector('.hl-col').value.trim().toUpperCase(),
+      }))
+      .filter(h => h.keyword);
+
+    const payload = {
+      course: state.currentCourse,
+      sourceFile: document.getElementById('patch-source-select').value,
+      uploadBase64,
+      outFile: document.getElementById('patch-out-name').value.trim() || 'deck-v2.pptx',
+      bodyStep: Number(document.getElementById('patch-body-step').value),
+      footer: document.getElementById('patch-footer').value.trim(),
+      keepPageNumber: document.getElementById('patch-keep-pn').checked,
+      skipLast: document.getElementById('patch-skip-last').checked,
+      checkOverlap: document.getElementById('patch-check-overlap').checked,
+      chartHighlights,
+    };
+
+    const res = await api('/api/patch/pptx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    state.currentData = res.course;
+    renderOutputsAndPatchSources();
+    logEl.textContent = res.output;
+    const dl = document.getElementById('download-patched-link');
+    dl.href = res.downloadUrl;
+    dl.style.display = 'inline-flex';
+    toast(res.hasOverlapIssue ? '已完成但偵測到頁尾重疊，請檢查日誌' : `批次更新完成並通過檢核：${res.fileName}`);
+  } catch (err) {
+    logEl.textContent = `❌ 批次更新失敗：${err.message}`;
+    toast('批次更新失敗');
+  }
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Init
+addHighlightRow('2025', '#F38200');
+refreshCourses();
+</script>
+</body>
+</html>

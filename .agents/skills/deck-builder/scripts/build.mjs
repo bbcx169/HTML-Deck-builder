@@ -226,6 +226,59 @@ function esc(s) {
 
 function raw(s) { return typeof s === 'string' ? s : ''; }
 
+function parseAttrs(str) {
+  const attrs = {};
+  const re = /([\w-]+)="([^"]*)"/g;
+  let m;
+  while ((m = re.exec(str || '')) !== null) {
+    attrs[m[1]] = m[2];
+  }
+  return attrs;
+}
+
+function parseMetricItem(attrs) {
+  const rawVal = String(attrs.value ?? '0').replace(/,/g, '');
+  const value = parseFloat(rawVal);
+  const decimals = rawVal.includes('.') ? rawVal.split('.')[1].length : 0;
+  const rawTarget = attrs.target !== undefined ? String(attrs.target).replace(/,/g, '') : '';
+  const target = rawTarget ? parseFloat(rawTarget) : 0;
+  return {
+    label: attrs.label || '',
+    value: Number.isFinite(value) ? value : 0,
+    decimals,
+    target: Number.isFinite(target) ? target : 0,
+    unit: attrs.unit || '',
+    delta: attrs.delta || '',
+    sub: attrs.sub || '',
+  };
+}
+
+function injectCustomSlideBridge(html) {
+  const bridge = `<script>(function(){window.addEventListener('keydown',function(e){if(e.target&&['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if(['ArrowRight','ArrowLeft',' ','PageDown','PageUp','f','F','m','M'].includes(e.key)){if(['ArrowRight','ArrowLeft',' ','PageDown','PageUp'].includes(e.key))e.preventDefault();window.parent.postMessage({type:'deck-nav-key',key:e.key},'*');}});})();</script>`;
+  if (/<\/body>/i.test(html)) {
+    return html.replace(/<\/body>/i, bridge + '\n</body>');
+  }
+  return html + '\n' + bridge;
+}
+
+function resolveBodyFontScale(val) {
+  if (val === undefined || val === null || val === '') return '1';
+  const s = String(val).trim();
+  const stepMap = { '-2': 0.82, '-1': 0.90, '0': 1.0, '+1': 1.08, '+2': 1.16 };
+  if (s in stepMap) return String(stepMap[s]);
+  const num = parseFloat(s);
+  if (!Number.isFinite(num)) return '1';
+  if (num < 0) return String(Math.max(0.75, 1 + num * 0.08));
+  if (num >= 0.5 && num <= 1.8) return String(num);
+  return '1';
+}
+
+function sanitizeColor(c) {
+  if (!c) return '';
+  const s = String(c).trim();
+  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s) ? s : '';
+}
+
 // ─── Markdown parser ───
 function parseContent(md) {
   const lines = md.split('\n');
@@ -294,6 +347,175 @@ function parseContent(md) {
         current.blocks.push({ type: 'sub-title', title, id: subId });
       }
       i++; continue;
+    }
+
+    // custom-slide embed (external HTML file or inline HTML)
+    if (/^\[custom-slide\b/.test(line.trim())) {
+      const attrs = parseAttrs(line);
+      const isSingleLine = /^\[custom-slide\b[^\]]*\]\s*$/.test(line.trim()) && !!attrs.src;
+      let inlineHtml = '';
+      if (!isSingleLine) {
+        i++;
+        const buf = [];
+        while (i < lines.length && !/^\[\/custom-slide\]/.test(lines[i].trim())) {
+          buf.push(lines[i]);
+          i++;
+        }
+        i++; // skip [/custom-slide]
+        inlineHtml = buf.join('\n').trim();
+      } else {
+        i++;
+      }
+      if (current) {
+        current.blocks.push({
+          type: 'custom-slide',
+          src: attrs.src || '',
+          title: attrs.title || '',
+          html: inlineHtml,
+        });
+      }
+      continue;
+    }
+
+    // metric block (single-line or multi-line)
+    if (/^\[metric\b/.test(line.trim())) {
+      const attrs = parseAttrs(line);
+      const items = [];
+      if (attrs.value !== undefined) {
+        items.push(parseMetricItem(attrs));
+        i++;
+      } else {
+        i++;
+        while (i < lines.length && !/^\[\/metric\]/.test(lines[i].trim())) {
+          const ml = lines[i].trim();
+          if (ml.startsWith('- ')) {
+            const itemAttrs = parseAttrs(ml);
+            if (itemAttrs.value !== undefined) items.push(parseMetricItem(itemAttrs));
+          }
+          i++;
+        }
+        i++; // skip [/metric]
+      }
+      if (current && items.length) current.blocks.push({ type: 'metric', items });
+      continue;
+    }
+
+    // source citation block
+    if (/^\[source\b/.test(line.trim())) {
+      const attrs = parseAttrs(line);
+      let text = attrs.text || '';
+      const isSingleLine = /^\[source\b[^\]]*\]\s*$/.test(line.trim()) && !!text;
+      if (!isSingleLine) {
+        i++;
+        const buf = [];
+        while (i < lines.length && !/^\[\/source\]/.test(lines[i].trim())) {
+          if (lines[i].trim()) buf.push(lines[i].trim());
+          i++;
+        }
+        i++; // skip [/source]
+        if (!text) text = buf.join(' ');
+      } else {
+        i++;
+      }
+      if (current && text) current.blocks.push({ type: 'source', text });
+      continue;
+    }
+
+    // interactive chart block
+    if (/^\[chart\b/.test(line.trim())) {
+      const attrs = parseAttrs(line);
+      const rows = [];
+      i++;
+      while (i < lines.length && !/^\[\/chart\]/.test(lines[i].trim())) {
+        const cl = lines[i].trim();
+        if (cl.startsWith('- ')) {
+          const parts = cl.slice(2).split('|').map(p => p.trim());
+          if (parts.length >= 2) {
+            const num = parseFloat(parts[1].replace(/,/g, ''));
+            let note = parts[2] || '';
+            let color = '';
+            for (const extra of parts.slice(2)) {
+              const cm = extra.match(/^color\s*=\s*(#[0-9a-fA-F]{3,8})$/i);
+              if (cm) {
+                color = cm[1];
+                if (extra === note) note = '';
+              }
+            }
+            rows.push({
+              label: parts[0],
+              value: Number.isFinite(num) ? num : 0,
+              rawValue: parts[1],
+              note,
+              color: sanitizeColor(color),
+            });
+          }
+        }
+        i++;
+      }
+      i++; // skip [/chart]
+      const targetNum = attrs.target !== undefined ? parseFloat(String(attrs.target).replace(/,/g, '')) : null;
+      if (current && rows.length) {
+        current.blocks.push({
+          type: 'chart',
+          chartType: (attrs.type || 'bar').toLowerCase(),
+          title: attrs.title || '',
+          unit: attrs.unit || '',
+          target: Number.isFinite(targetNum) ? targetNum : null,
+          highlight: attrs.highlight || '',
+          highlightColor: sanitizeColor(attrs.highlight_color || attrs.highlightColor || '#F38200'),
+          rows,
+        });
+      }
+      continue;
+    }
+
+    // interactive quiz block
+    if (/^\[quiz\b/.test(line.trim())) {
+      const attrs = parseAttrs(line);
+      const options = [];
+      i++;
+      while (i < lines.length && !/^\[\/quiz\]/.test(lines[i].trim())) {
+        const ql = lines[i].trim();
+        if (ql.startsWith('- ')) {
+          options.push(ql.slice(2).trim());
+        }
+        i++;
+      }
+      i++; // skip [/quiz]
+      const answer = parseInt(attrs.answer || '1', 10);
+      if (current && options.length) {
+        current.blocks.push({
+          type: 'quiz',
+          question: attrs.question || '隨堂測驗',
+          answer: Number.isFinite(answer) ? answer : 1,
+          explain: attrs.explain || '',
+          options,
+        });
+      }
+      continue;
+    }
+
+    // expandable focus cards block
+    if (/^\[cards\b/.test(line.trim())) {
+      const cards = [];
+      i++;
+      while (i < lines.length && !/^\[\/cards\]/.test(lines[i].trim())) {
+        const cl = lines[i].trim();
+        if (cl.startsWith('- ')) {
+          const parts = cl.slice(2).split('|').map(p => p.trim());
+          if (parts.length >= 3) {
+            cards.push({ title: parts[0], summary: parts[1], detail: parts.slice(2).join(' | ') });
+          } else if (parts.length === 2) {
+            cards.push({ title: parts[0], summary: '', detail: parts[1] });
+          } else if (parts[0]) {
+            cards.push({ title: parts[0], summary: '', detail: '' });
+          }
+        }
+        i++;
+      }
+      i++; // skip [/cards]
+      if (current && cards.length) current.blocks.push({ type: 'cards', cards });
+      continue;
     }
 
     // youtube embed
@@ -398,7 +620,7 @@ function parseContent(md) {
       while (i < lines.length) {
         const cl = lines[i];
         if (/^#{1,3} /.test(cl) || /^---\s*$/.test(cl.trim())) break;
-        if (/^```(prompt|terminal)/i.test(cl) || /^\[flow\]/.test(cl) || /^\[tags\]/.test(cl) || /^\[summary\]/.test(cl) || /^\[bonus/.test(cl) || /^> \*\*/.test(cl) || /^\[image-text/.test(cl) || /^\[youtube/.test(cl)) break;
+        if (/^```(prompt|terminal)/i.test(cl) || /^\[flow\b/.test(cl) || /^\[tags\]/.test(cl) || /^\[summary\]/.test(cl) || /^\[bonus\b/.test(cl) || /^> \*\*/.test(cl) || /^\[image-text\b/.test(cl) || /^\[youtube\b/.test(cl) || /^\[video\b/.test(cl) || /^\[button\b/.test(cl) || /^\[metric\b/.test(cl) || /^\[chart\b/.test(cl) || /^\[quiz\b/.test(cl) || /^\[cards\b/.test(cl) || /^\[custom-slide\b/.test(cl) || /^\[source\b/.test(cl)) break;
         if (/^- \[x\]/.test(cl) || /^!\[/.test(cl)) break;
         if (isMarkdownTableHeader(cl, lines[i + 1])) break;
 
@@ -450,14 +672,29 @@ function parseContent(md) {
       continue;
     }
 
-    if (/^\[flow\]/.test(line.trim())) {
+    if (/^\[flow\b/.test(line.trim())) {
       const steps = [];
       i++;
       while (i < lines.length && !/^\[\/flow\]/.test(lines[i].trim())) {
         const stepMatch = lines[i].trim().match(/^\d+\.\s+(.*)/);
         if (stepMatch) {
-          const parts = stepMatch[1].split(/\s[—–-]\s/);
-          steps.push({ title: parts[0].trim(), desc: parts[1] ? parts[1].trim() : '' });
+          let rawStep = stepMatch[1].trim();
+          let branch = '';
+          const branchMatch = rawStep.match(/^\[([^\]]+)\]\s*(.*)/);
+          if (branchMatch) {
+            branch = branchMatch[1].trim();
+            rawStep = branchMatch[2].trim();
+          }
+          const detailParts = rawStep.split('|').map(p => p.trim());
+          const mainPart = detailParts[0] || '';
+          const detail = detailParts.slice(1).join(' | ');
+          const parts = mainPart.split(/\s[—–-]\s/);
+          steps.push({
+            branch,
+            title: parts[0].trim(),
+            desc: parts[1] ? parts[1].trim() : '',
+            detail,
+          });
         }
         i++;
       }
@@ -675,7 +912,7 @@ function renderBlockBody(block) {
       return `<h4 class="minor-title">${esc(block.title)}</h4>`;
 
     case 'prompt':
-      return `<div class="prompt-block">
+      return `<div class="prompt-block" data-interactive>
       <div class="prompt-header">
         <div class="dots"><span></span><span></span><span></span></div>
         ${block.headerType}
@@ -688,18 +925,212 @@ function renderBlockBody(block) {
     </div>`;
 
     case 'flow': {
-      let s = `<div class="flow">\n`;
+      const branches = [...new Set(block.steps.map(s => s.branch).filter(Boolean))];
+      let filterBtns = '';
+      if (branches.length > 0) {
+        filterBtns += `<button type="button" class="flow-btn flow-filter-btn is-active" onclick="filterFlowBranch(this,'')">全部路徑</button>`;
+        branches.forEach(br => {
+          filterBtns += `<button type="button" class="flow-btn flow-filter-btn" onclick="filterFlowBranch(this,'${esc(br)}')">${esc(br)}</button>`;
+        });
+      }
+      const first = block.steps[0] || { title: '', desc: '', detail: '' };
+      let s = `<div class="flow-widget" data-interactive>
+      <div class="flow-toolbar">
+        <div class="flow-filters">${filterBtns}</div>
+        <button type="button" class="flow-btn flow-play-btn" onclick="togglePlayFlow(this)">▶ 逐步播放</button>
+      </div>
+      <div class="flow-track">\n`;
       block.steps.forEach((step, idx) => {
-        s += `      <div class="flow-step">
-        <div class="step-num">${idx + 1}</div>
-        <div class="step-content">
+        const activeCls = idx === 0 ? ' is-active' : '';
+        const detailText = step.detail || step.desc || step.title;
+        s += `        <button type="button" class="flow-step${activeCls}" data-branch="${esc(step.branch || '')}" data-title="${esc(stripInlineMarkdown(step.title))}" data-desc="${esc(stripInlineMarkdown(step.desc))}" data-detail="${esc(stripInlineMarkdown(detailText))}" onclick="selectFlowStep(this)">
+          <div class="flow-step-head">
+            <span class="step-num">${idx + 1}</span>
+            ${step.branch ? `<span class="step-branch">${esc(step.branch)}</span>` : ''}
+          </div>
           <div class="step-title">${inlineFormat(step.title)}</div>
-          <div class="step-desc">${inlineFormat(step.desc)}</div>
-        </div>
-      </div>\n`;
+          ${step.desc ? `<div class="step-desc">${inlineFormat(step.desc)}</div>` : ''}
+        </button>\n`;
       });
+      s += `      </div>
+      <div class="flow-detail-panel">
+        <div>
+          <p class="flow-detail-title">${esc(stripInlineMarkdown(first.title))}</p>
+          <p class="flow-detail-body">${esc(stripInlineMarkdown(first.detail || first.desc || ''))}</p>
+        </div>
+      </div>
+    </div>`;
+      return s;
+    }
+
+    case 'metric': {
+      const cols = Math.min(3, Math.max(1, block.items.length));
+      let s = `<div class="metric-grid cols-${cols}" data-interactive>\n`;
+      for (const m of block.items) {
+        const scaleMax = Math.max(m.value, m.target || m.value || 1) * (m.target > 0 ? 1.15 : 1);
+        const pct = scaleMax > 0 ? Math.min(100, (m.value / scaleMax) * 100) : 100;
+        const targetPct = m.target > 0 && scaleMax > 0 ? Math.min(96, (m.target / scaleMax) * 100) : 0;
+        const targetBarHtml = m.target > 0
+          ? `<div class="metric-bar-wrap">
+          <div class="metric-target-pin" style="left:${targetPct.toFixed(1)}%"><span>目標 ${esc(m.target.toLocaleString('en-US'))}${esc(m.unit)}</span></div>
+          <div class="metric-bar-track"><div class="metric-bar-fill"></div></div>
+        </div>`
+          : '';
+        s += `      <article class="metric-card" data-value="${m.value}" data-target="${m.target}" data-decimals="${m.decimals}" data-pct="${pct.toFixed(1)}">
+        <div class="metric-top">
+          <span class="metric-label">${esc(m.label)}</span>
+          ${m.delta ? `<span class="metric-delta">${esc(m.delta)}</span>` : ''}
+        </div>
+        <div class="metric-number-row">
+          <span class="metric-value">0</span>
+          ${m.unit ? `<span class="metric-unit">${esc(m.unit)}</span>` : ''}
+        </div>
+        ${targetBarHtml}
+        <div class="metric-footer">
+          <p class="metric-sub">${inlineFormat(m.sub)}</p>
+          <button type="button" class="metric-replay-btn" onclick="replayMetrics(this)">↻ 重播動畫</button>
+        </div>
+      </article>\n`;
+      }
       s += `    </div>`;
       return s;
+    }
+
+    case 'source':
+      return `<div class="slide-source">${inlineFormat(block.text)}</div>`;
+
+    case 'chart': {
+      const maxVal = Math.max(...block.rows.map(r => r.value), block.target || 0, 1);
+      const axisMax = maxVal * 1.12;
+      const targetPct = block.target !== null ? Math.min(98, (block.target / axisMax) * 100) : null;
+      const isColumn = block.chartType === 'column';
+      const first = block.rows[0];
+      const resolveRowColor = (row) => {
+        if (row.color) return row.color;
+        if (block.highlight && row.label.includes(block.highlight)) return block.highlightColor || '#F38200';
+        return '';
+      };
+      const firstColor = resolveRowColor(first);
+      let visualHtml = '';
+      let tableRowsHtml = '';
+
+      if (isColumn) {
+        let colsHtml = '';
+        block.rows.forEach((row, idx) => {
+          const pct = Math.min(100, Math.max(4, (row.value / axisMax) * 100));
+          const rowColor = resolveRowColor(row);
+          const isHighlighted = !!rowColor;
+          const isBelow = !isHighlighted && block.target !== null && row.value < block.target;
+          const activeCls = idx === 0 ? ' is-active' : '';
+          const belowCls = isBelow ? ' is-below' : '';
+          const hiCls = isHighlighted ? ' is-highlighted' : '';
+          const colorStyle = rowColor ? ` style="--bar-color:${esc(rowColor)}"` : '';
+          colsHtml += `          <div class="chart-col${activeCls}${belowCls}${hiCls}"${colorStyle} data-label="${esc(row.label)}" data-value="${esc(row.rawValue)}" data-unit="${esc(block.unit)}" data-note="${esc(row.note)}" data-color="${esc(rowColor)}" onclick="selectChartRow(this)">
+            <span class="chart-col-val">${esc(row.rawValue)}${esc(block.unit)}</span>
+            <span class="chart-col-track"><span class="chart-col-fill" style="height:${pct.toFixed(1)}%"></span></span>
+            <span class="chart-col-label">${esc(row.label)}</span>
+          </div>\n`;
+          tableRowsHtml += `            <tr><td>${esc(row.label)}</td><td class="align-right"${rowColor ? ` style="color:${esc(rowColor)};font-weight:800"` : ''}>${esc(row.rawValue)}${esc(block.unit)}</td><td>${inlineFormat(row.note)}</td></tr>\n`;
+        });
+        const targetBottomPx = targetPct !== null ? Math.round(52 + (292 * targetPct / 100)) : null;
+        visualHtml = `        <div class="chart-columns-wrap">
+          ${targetBottomPx !== null ? `<div class="chart-col-target-line" style="bottom:${targetBottomPx}px"><span>目標 ${esc(String(block.target))}${esc(block.unit)}</span></div>` : ''}
+${colsHtml}        </div>`;
+      } else {
+        let barsHtml = '';
+        block.rows.forEach((row, idx) => {
+          const pct = Math.min(100, Math.max(2, (row.value / axisMax) * 100));
+          const rowColor = resolveRowColor(row);
+          const isHighlighted = !!rowColor;
+          const isBelow = !isHighlighted && block.target !== null && row.value < block.target;
+          const activeCls = idx === 0 ? ' is-active' : '';
+          const belowCls = isBelow ? ' is-below' : '';
+          const hiCls = isHighlighted ? ' is-highlighted' : '';
+          const colorStyle = rowColor ? ` style="--bar-color:${esc(rowColor)}"` : '';
+          barsHtml += `          <div class="chart-row${activeCls}${belowCls}${hiCls}"${colorStyle} data-label="${esc(row.label)}" data-value="${esc(row.rawValue)}" data-unit="${esc(block.unit)}" data-note="${esc(row.note)}" data-color="${esc(rowColor)}" onclick="selectChartRow(this)">
+            <span class="chart-row-label">${esc(row.label)}</span>
+            <span class="chart-bar-bg"><span class="chart-bar-fill" style="display:block;width:${pct.toFixed(1)}%"></span></span>
+            <span class="chart-row-val">${esc(row.rawValue)}${esc(block.unit)}${isBelow ? ' ▼' : ''}</span>
+          </div>\n`;
+          tableRowsHtml += `            <tr><td>${esc(row.label)}</td><td class="align-right"${rowColor ? ` style="color:${esc(rowColor)};font-weight:800"` : ''}>${esc(row.rawValue)}${esc(block.unit)}</td><td>${inlineFormat(row.note)}</td></tr>\n`;
+        });
+        visualHtml = `        <div class="chart-bars-wrap">
+          ${targetPct !== null ? `<div class="chart-target-line" style="left:calc(166px + (100% - 292px) * ${(targetPct / 100).toFixed(4)})"><span>${esc(String(block.target))}${esc(block.unit)}</span></div>` : ''}
+${barsHtml}        </div>`;
+      }
+
+      return `<div class="chart-widget" data-view="chart" data-interactive>
+      <div class="chart-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          ${block.title ? `<h3 class="chart-title">${esc(block.title)}</h3>` : ''}
+          ${block.target !== null ? `<span class="chart-meta-pill">目標線：${esc(String(block.target))}${esc(block.unit)}</span>` : ''}
+          ${block.highlight ? `<span class="chart-meta-pill" style="border-color:${esc(block.highlightColor)};color:${esc(block.highlightColor)}">重點標示：${esc(block.highlight)}</span>` : ''}
+        </div>
+        <div class="chart-views">
+          <button type="button" class="chart-view-btn is-active" onclick="setChartView(this,'chart')">圖表</button>
+          <button type="button" class="chart-view-btn" onclick="setChartView(this,'table')">表格</button>
+        </div>
+      </div>
+      <div class="chart-stage">
+${visualHtml}
+        <aside class="chart-detail-card">
+          <span class="chart-detail-kicker">SELECTED DETAIL</span>
+          <h4 class="chart-detail-name">${esc(first.label)}</h4>
+          <div class="chart-detail-num"${firstColor ? ` style="color:${esc(firstColor)}"` : ''}>${esc(first.rawValue)}${esc(block.unit)}</div>
+          <p class="chart-detail-note">${esc(first.note || '點擊左側任一項目檢視明細。')}</p>
+        </aside>
+      </div>
+      <div class="chart-table-view">
+        <table class="content-table compare">
+          <thead><tr>
+            <th onclick="sortTable(this,0)">項目<span class="sort-ind">↕</span></th>
+            <th class="align-right" onclick="sortTable(this,1)">數值<span class="sort-ind">↕</span></th>
+            <th onclick="sortTable(this,2)">說明<span class="sort-ind">↕</span></th>
+          </tr></thead>
+          <tbody>
+${tableRowsHtml}          </tbody>
+        </table>
+      </div>
+    </div>`;
+    }
+
+    case 'quiz': {
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      let optsHtml = '';
+      block.options.forEach((opt, idx) => {
+        const letter = letters[idx] || String(idx + 1);
+        optsHtml += `        <button type="button" class="quiz-option" data-index="${idx + 1}" onclick="pickQuizOption(this)">
+          <span class="quiz-letter">${letter}</span>
+          <span>${inlineFormat(opt)}</span>
+        </button>\n`;
+      });
+      return `<div class="quiz-widget" data-answer="${block.answer}" data-interactive>
+      <p class="quiz-question">${inlineFormat(block.question)}</p>
+      <div class="quiz-options">
+${optsHtml}      </div>
+      <div class="quiz-actions">
+        <button type="button" class="flow-btn" onclick="revealQuiz(this)">顯示答案</button>
+        <button type="button" class="flow-btn" onclick="resetQuiz(this)">重設</button>
+        <span class="quiz-status"></span>
+      </div>
+      ${block.explain ? `<div class="quiz-explain"><strong>解析：</strong>${inlineFormat(block.explain)}</div>` : ''}
+    </div>`;
+    }
+
+    case 'cards': {
+      let cardsHtml = '';
+      block.cards.forEach((c, idx) => {
+        const openCls = idx === 0 ? ' is-open' : '';
+        cardsHtml += `      <article class="focus-expand-card${openCls}" onclick="toggleFocusCard(this)">
+        <div class="focus-expand-head">
+          <h3 class="focus-expand-title">${inlineFormat(c.title)}</h3>
+          <span class="focus-expand-toggle">+</span>
+        </div>
+        ${c.summary ? `<p class="focus-expand-summary">${inlineFormat(c.summary)}</p>` : ''}
+        ${c.detail ? `<div class="focus-expand-detail">${inlineFormat(c.detail)}</div>` : ''}
+      </article>\n`;
+      });
+      return `<div class="focus-cards-grid" data-interactive>\n${cardsHtml}    </div>`;
     }
 
     case 'tags': {
@@ -747,9 +1178,9 @@ function renderBlockBody(block) {
     }
 
     case 'table': {
-      let s = `<div class="table-wrap">\n      <table class="content-table compare">\n        <thead>\n          <tr>\n`;
+      let s = `<div class="table-wrap" data-interactive>\n      <table class="content-table compare">\n        <thead>\n          <tr>\n`;
       block.headers.forEach((header, idx) => {
-        s += `            <th class="align-${block.aligns[idx] || 'left'}">${inlineFormat(header)}</th>\n`;
+        s += `            <th class="align-${block.aligns[idx] || 'left'}" onclick="sortTable(this,${idx})">${inlineFormat(header)}<span class="sort-ind">↕</span></th>\n`;
       });
       s += `          </tr>\n        </thead>\n        <tbody>\n`;
       block.rows.forEach((row) => {
@@ -838,7 +1269,16 @@ function groupSectionIntoSlides(sec) {
   let currentSlide = null;
 
   for (const block of sec.blocks) {
-    if (block.type === 'card') {
+    if (block.type === 'custom-slide') {
+      if (currentSlide) slides.push(currentSlide);
+      slides.push({
+        type: 'custom-slide',
+        title: block.title || sec.label,
+        block,
+        blocks: [block],
+      });
+      currentSlide = null;
+    } else if (block.type === 'card') {
       if (currentSlide) slides.push(currentSlide);
       currentSlide = {
         type: 'content',
@@ -979,7 +1419,23 @@ ${agendaCards}      </div>
       const hasImageText = slide.blocks.some(b => b.type === 'image-text');
       const hasVideo = slide.blocks.some(b => b.type === 'video' || b.type === 'youtube');
 
-      if (hasImageText && slide.type === 'content') {
+      if (slide.type === 'custom-slide') {
+        const cs = slide.block;
+        let customHtml = cs.html || '';
+        if (cs.src) {
+          const customPath = resolve(courseDir, cs.src);
+          if (existsSync(customPath)) {
+            customHtml = readFileSync(customPath, 'utf-8');
+          } else {
+            customHtml = `<!doctype html><html><body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><h2>Missing custom slide: ${esc(cs.src)}</h2></body></html>`;
+          }
+        }
+        const bridged = injectCustomSlideBridge(customHtml);
+        html += `  <section class="slide custom-slide" data-section="CONTENT" data-role="content" data-nav-label="${esc(cleanLabel)}" data-layout="custom_html">
+    <iframe class="custom-slide-frame" data-interactive title="${esc(cs.title || cleanLabel)}" srcdoc="${esc(bridged)}"></iframe>
+  </section>\n`;
+
+      } else if (hasImageText && slide.type === 'content') {
         const imgBlock = slide.blocks.find(b => b.type === 'image-text');
         const bulletLines = (slide.bullets || []).map(b => `<li>${b.text}</li>`).join('\n');
         const extraLines = slide.blocks.filter(b => b !== imgBlock).map(b => renderBlockBody(b)).join('\n');
@@ -1154,10 +1610,32 @@ function resolveLocalAssetPath(src, rootDir, courseDir) {
   return relative(courseDir, absPath).replace(/\\/g, '/');
 }
 
+// ─── Layout & Asset Preflight Check ───
+function runPreflightCheck(sections, cfg, courseDir) {
+  const warnings = [];
+  const slideFooter = cfg.footer?.slide_text || '';
+  if (slideFooter.length > 48) {
+    warnings.push(`footer.slide_text 長度達 ${slideFooter.length} 字，建議控制在 48 字以內避免擠壓頁碼`);
+  }
+  for (const sec of sections) {
+    for (const b of sec.blocks) {
+      if ((b.type === 'image' || b.type === 'video' || b.type === 'custom-slide') && b.src && !/^https?:\/\//.test(b.src)) {
+        const p = resolve(courseDir, b.src);
+        if (!existsSync(p)) warnings.push(`找不到本地資源 [${b.type}]: ${b.src}`);
+      }
+      if (b.type === 'image-text' && b.imgSrc && !/^https?:\/\//.test(b.imgSrc)) {
+        const p = resolve(courseDir, b.imgSrc);
+        if (!existsSync(p)) warnings.push(`找不到本地圖片 [image-text]: ${b.imgSrc}`);
+      }
+    }
+  }
+  return warnings;
+}
+
 // Main build
-function build(courseDir) {
+function build(courseDir, options = {}) {
   const contentPath = join(courseDir, 'content.md');
-  const outputPath = join(courseDir, 'index.html');
+  const outputPath = options.out ? resolve(courseDir, options.out) : join(courseDir, 'index.html');
 
   if (!existsSync(contentPath)) {
     console.error(`❌ Content file not found: ${contentPath}`);
@@ -1185,10 +1663,25 @@ function build(courseDir) {
     if (emblemPath) cfg.footer.emblem = emblemPath;
   }
 
+  // Load optional extracted corporate theme CSS
+  let customCss = '';
+  const themeCssRel = cfg.page?.theme_css || 'config/custom-theme.css';
+  const themeCssAbs = resolve(courseDir, themeCssRel);
+  if (existsSync(themeCssAbs)) {
+    customCss = readFileSync(themeCssAbs, 'utf-8');
+    console.log(`   Custom theme CSS: ${themeCssAbs}`);
+  }
+
   const contentRaw = readFileSync(contentPath, 'utf-8');
   const templateRaw = readFileSync(DECK_TEMPLATE, 'utf-8');
 
   const sections = parseContent(contentRaw);
+  const warnings = runPreflightCheck(sections, cfg, courseDir);
+  if (warnings.length) {
+    console.log('⚠️  Preflight warnings:');
+    warnings.forEach(w => console.log(`   - ${w}`));
+  }
+
   const slidesHtml = buildSlidesHtml(sections, cfg, globalRoot, courseDir);
 
   let html = templateRaw;
@@ -1199,29 +1692,40 @@ function build(courseDir) {
     '{{PAGE_THEME}}': cfg.page?.theme || 'modern-magazine',
     '{{PAGE_TITLE}}': cfg.page?.title || 'HTML Deck Presentation',
     '{{FAVICON}}': cfg.page?.favicon || '',
+    '{{BODY_FONT_SCALE}}': resolveBodyFontScale(cfg.page?.body_font_scale),
+    '{{SLIDE_FOOTER}}': esc(cfg.footer?.slide_text || ''),
+    '{{CUSTOM_CSS}}': customCss,
     '{{SLIDES}}': slidesHtml,
   };
 
   for (const [key, val] of Object.entries(replacements)) {
     const name = key.replace(/^\{\{/, '').replace(/\}\}$/, '');
     const pattern = new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}`, 'g');
-    html = html.replace(pattern, val);
+    html = html.replace(pattern, () => val);
   }
 
   writeFileSync(outputPath, html, 'utf-8');
+  const totalSlides = sections.length + 3 + sections.reduce((a, s) => a + groupSectionIntoSlides(s).length, 0) + 1;
   console.log(`✅ Slide Deck Generated: ${outputPath}`);
-  console.log(`   Slides compiled: ${sections.length + 3 + sections.reduce((a, s) => a + groupSectionIntoSlides(s).length, 0) + 1}`);
+  console.log(`   Slides compiled: ${totalSlides}`);
+  if (options.check && warnings.length > 0) {
+    process.exitCode = 2;
+  }
 }
 
 // ─── CLI ───
 const __build_filename = fileURLToPath(import.meta.url);
 if (process.argv[1] === __build_filename) {
   const args = process.argv.slice(2);
-  if (args.length < 1) {
+  if (args.length < 1 || args.includes('--help')) {
     console.log('Usage:');
-    console.log('  node build.mjs <course-dir>            # e.g. node build.mjs example');
+    console.log('  node build.mjs <course-dir> [--out index-v2.html] [--check]');
     process.exit(1);
   }
+
+  const outIdx = args.indexOf('--out');
+  const outFile = outIdx !== -1 ? args[outIdx + 1] : '';
+  const strictCheck = args.includes('--check');
 
   let input = args[0];
   let courseDir;
@@ -1235,5 +1739,5 @@ if (process.argv[1] === __build_filename) {
     courseDir = resolved;
   }
 
-  build(courseDir);
+  build(courseDir, { out: outFile, check: strictCheck });
 }

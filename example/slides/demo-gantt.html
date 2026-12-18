@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>互動甘特圖範例 — Custom Slide</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c0d14;color:#f0f2f5;font-family:"Space Grotesk","Noto Sans TC","Microsoft JhengHei",sans-serif}
+  .wrap{width:100%;height:100%;padding:72px 110px;display:flex;flex-direction:column;gap:26px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+  .kicker{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid #262b40;border-radius:10px;background:#141724;color:#9aa7ba;font-size:15px;font-weight:700;font-family:Consolas,monospace;margin-bottom:14px}
+  .kicker:before{content:"";width:7px;height:7px;border-radius:50%;background:#00f0ff}
+  h1{margin:0;font-size:52px;font-weight:900;line-height:1.1}
+  .sub{margin:10px 0 0;font-size:21px;color:#9aa7ba}
+  .filters{display:flex;gap:10px;flex-wrap:wrap}
+  .fbtn{padding:10px 18px;border-radius:999px;border:1px solid #262b40;background:#141724;color:#cbd5e1;font-size:16px;font-weight:700;cursor:pointer;transition:.18s}
+  .fbtn:hover,.fbtn.active{border-color:#00f0ff;background:rgba(0,240,255,.14);color:#00f0ff}
+  .board{flex:1;display:grid;grid-template-columns:1.55fr .65fr;gap:28px;min-height:0}
+  .gantt{background:#141724;border:1px solid #262b40;border-radius:14px;padding:24px 28px;display:flex;flex-direction:column;gap:14px;position:relative}
+  .weeks{display:grid;grid-template-columns:260px repeat(6,1fr);gap:8px;padding-bottom:12px;border-bottom:1px solid #262b40;font-size:15px;font-family:Consolas,monospace;color:#9aa7ba}
+  .weeks div:not(:first-child){text-align:center}
+  .row{display:grid;grid-template-columns:260px 1fr;gap:8px;align-items:center;padding:10px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent;transition:.18s}
+  .row:hover,.row.selected{background:rgba(0,240,255,.08);border-color:rgba(0,240,255,.35)}
+  .row.dim{opacity:.24}
+  .task-name{font-size:19px;font-weight:800}
+  .task-dept{display:inline-block;margin-top:4px;font-size:13px;padding:2px 8px;border-radius:999px;background:#1c2032;color:#9aa7ba}
+  .lane{position:relative;height:36px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px calc(100%/6));border-radius:8px}
+  .bar{position:absolute;top:4px;bottom:4px;border-radius:8px;display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:800;color:#0c0d14;white-space:nowrap;overflow:hidden}
+  .bar.eng{background:linear-gradient(90deg,#00f0ff,#38bdf8)}
+  .bar.des{background:linear-gradient(90deg,#ff007f,#fb7185);color:#fff}
+  .bar.ops{background:linear-gradient(90deg,#a855f7,#c084fc);color:#fff}
+  .today{position:absolute;top:64px;bottom:24px;left:calc(288px + (100% - 316px) * 0.45);border-left:2px dashed #ff007f;pointer-events:none}
+  .today span{position:absolute;top:-22px;left:6px;font-size:13px;font-family:Consolas,monospace;color:#ff007f;font-weight:800}
+  .detail{background:#141724;border:1px solid #262b40;border-radius:14px;padding:28px;display:flex;flex-direction:column;justify-content:space-between}
+  .dkicker{font-size:13px;font-family:Consolas,monospace;color:#00f0ff;font-weight:800;letter-spacing:.08em}
+  .dtitle{font-size:30px;font-weight:900;margin:10px 0 8px}
+  .dmeta{font-size:17px;color:#9aa7ba;margin:0 0 18px}
+  .dnote{font-size:19px;line-height:1.65;color:#e2e8f0;margin:0}
+  .dcheck{margin-top:20px;padding:16px 18px;border-radius:10px;background:#1c2032;border:1px solid #262b40;font-size:16px;color:#cbd5e1}
+  .dcheck label{display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <span class="kicker">CUSTOM SLIDE · INTERACTIVE GANTT</span>
+      <h1>混合模式範例：專案上線互動甘特圖</h1>
+      <p class="sub">透過 [custom-slide src="slides/demo-gantt.html"] 嵌入獨立 HTML，樣式與腳本完全隔離，方向鍵仍可翻頁。</p>
+    </div>
+    <div class="filters">
+      <button class="fbtn active" data-dept="">全部部門</button>
+      <button class="fbtn" data-dept="工程">工程</button>
+      <button class="fbtn" data-dept="設計">設計</button>
+      <button class="fbtn" data-dept="營運">營運</button>
+    </div>
+  </div>
+  <div class="board">
+    <div class="gantt">
+      <div class="weeks"><div>工作項目</div><div>W1</div><div>W2</div><div>W3</div><div>W4</div><div>W5</div><div>W6</div></div>
+      <div class="today"><span>TODAY</span></div>
+      <div id="rows"></div>
+    </div>
+    <aside class="detail">
+      <div>
+        <div class="dkicker">TASK DETAIL</div>
+        <h2 class="dtitle" id="d-title">規格定案與 API 設計</h2>
+        <p class="dmeta" id="d-meta">負責部門：工程 · 排程：W1 – W2</p>
+        <p class="dnote" id="d-note">完成資料模型與 Markdown 短代碼規格定案，確認零依賴單檔輸出契約。</p>
+      </div>
+      <div class="dcheck">
+        <strong>會議現場檢核（可即時勾選）</strong>
+        <label><input type="checkbox" checked> 確認 1920×1080 等比縮放</label>
+        <label><input type="checkbox"> 驗收投影機離線開啟</label>
+        <label><input type="checkbox"> 確認 PDF 列印分頁</label>
+      </div>
+    </aside>
+  </div>
+</div>
+<script>
+const tasks = [
+  { name: '規格定案與架構設計', dept: '工程', cls: 'eng', start: 0, span: 2, range: 'W1 – W2', note: '完成資料模型與 Markdown 短代碼規格定案，確認零依賴單檔輸出契約。' },
+  { name: '10 套主題視覺與元件定稿', dept: '設計', cls: 'des', start: 1, span: 2, range: 'W2 – W3', note: '建立色票 CSS 變數、大數字動態頁與互動圖表元件視覺規範。' },
+  { name: '互動元件與縮放引擎實作', dept: '工程', cls: 'eng', start: 2, span: 2.5, range: 'W3 – W5', note: '完成 [metric]、[flow]、[chart]、[quiz] 與 [custom-slide] 編譯器。' },
+  { name: '內部教育訓練與案例試跑', dept: '營運', cls: 'ops', start: 3.5, span: 1.5, range: 'W4 – W5', note: '以實際業務簡報驗證改稿速度、離線開啟與熱重載體驗。' },
+  { name: '正式發表與團隊模板上線', dept: '營運', cls: 'ops', start: 5, span: 1, range: 'W6', note: '全面導入 Markdown 簡報工作流，建立部門共用素材庫。' }
+];
+const rowsEl = document.getElementById('rows');
+let currentDept = '';
+let selectedIdx = 0;
+
+function render() {
+  rowsEl.innerHTML = '';
+  tasks.forEach((t, i) => {
+    const dim = currentDept && t.dept !== currentDept;
+    const row = document.createElement('div');
+    row.className = 'row' + (i === selectedIdx ? ' selected' : '') + (dim ? ' dim' : '');
+    const leftPct = (t.start / 6 * 100).toFixed(2);
+    const widthPct = (t.span / 6 * 100).toFixed(2);
+    row.innerHTML = `
+      <div><div class="task-name">${t.name}</div><span class="task-dept">${t.dept}</span></div>
+      <div class="lane"><div class="bar ${t.cls}" style="left:${leftPct}%;width:${widthPct}%">${t.range}</div></div>`;
+    row.addEventListener('click', () => { selectedIdx = i; render(); updateDetail(t); });
+    rowsEl.appendChild(row);
+  });
+}
+
+function updateDetail(t) {
+  document.getElementById('d-title').textContent = t.name;
+  document.getElementById('d-meta').textContent = '負責部門：' + t.dept + ' · 排程：' + t.range;
+  document.getElementById('d-note').textContent = t.note;
+}
+
+document.querySelectorAll('.fbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentDept = btn.dataset.dept || '';
+    document.querySelectorAll('.fbtn').forEach(b => b.classList.toggle('active', b === btn));
+    const first = tasks.findIndex(t => !currentDept || t.dept === currentDept);
+    if (first !== -1) { selectedIdx = first; updateDetail(tasks[first]); }
+    render();
+  });
+});
+
+render();
+updateDetail(tasks[0]);
+</script>
+</body>
+</html>

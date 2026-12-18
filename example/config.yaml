@@ -1,6 +1,7 @@
 page:
   lang: zh-TW
-  theme: dark-cyberpunk
+  theme: modern-magazine
+  body_font_scale: 0
   title: "Vibe Coding 實戰簡報 — 打造長期工具"
   badge: "AI 實戰 · 模板思維"
   hero_title: "用模板思維 + Agent Skills<br>把 AI 輸出變成長期工具"
@@ -13,6 +14,7 @@ quotes:
     text: "多一分預防，就少一分災害；把正確知識帶回現場，就是守護城市安全的第一步。"
 
 footer:
+  slide_text: "HTML-Deck-builder 範例簡報｜公開資訊"
   cta: "觀看完整教學影片：https://youtu.be/0pZri5f_tfk"
   copyright: "© 2026 Dean Lin & bbcx169"
   show_socials: true
